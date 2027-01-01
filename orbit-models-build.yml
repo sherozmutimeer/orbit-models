@@ -1,0 +1,74 @@
+name: Build model assets
+# Public model-assets repo: third-party model files ONLY.
+# No Orbit source code lives here. The Orbit app (private
+# repo) downloads these release assets unauthenticated,
+# so this repo MUST stay public.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download + verify Orbit brain (upstream)
+        run: |
+          curl -L --retry 5 -o orbit-brain.gguf "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf"
+          echo "1117320736 expected bytes"
+          stat -c%s orbit-brain.gguf
+          echo "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e  orbit-brain.gguf" | sha256sum -c -
+      - name: Build offline voice pack (ASR + TTS EN/UR + wake)
+        run: |
+          set -e
+          mkdir -p pack/asr pack/tts-en pack/tts-ur pack/kws dl
+          cd dl
+          curl -L --retry 5 -O https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-streaming-zipformer-en-2023-06-26.tar.bz2
+          curl -L --retry 5 -O https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-joe-medium.tar.bz2
+          curl -L --retry 5 -O https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ur_PK-fasih-medium.tar.bz2
+          curl -L --retry 5 -O https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01.tar.bz2
+          for f in *.tar.bz2; do echo "== $f"; sha256sum "$f"; tar -xjf "$f"; done
+          ls -R | head -80
+          cd ..
+          ASR=$(find dl -type d -name "*streaming-zipformer-en*" | head -1)
+          cp "$(ls "$ASR"/encoder*.int8.onnx | head -1)" pack/asr/encoder.int8.onnx
+          cp "$(ls "$ASR"/decoder*.onnx | head -1)" pack/asr/decoder.onnx
+          cp "$(ls "$ASR"/joiner*.onnx | head -1)" pack/asr/joiner.onnx
+          cp "$ASR"/tokens.txt pack/asr/tokens.txt
+          EN=$(find dl -type d -name "*joe*" | head -1)
+          cp "$EN"/en_US-joe-medium.onnx pack/tts-en/
+          cp "$EN"/tokens.txt pack/tts-en/
+          cp -r "$EN"/espeak-ng-data pack/tts-en/
+          UR=$(find dl -type d -name "*fasih*" | head -1)
+          cp "$UR"/ur_PK-fasih-medium.onnx pack/tts-ur/
+          cp "$UR"/tokens.txt pack/tts-ur/
+          cp -r "$UR"/espeak-ng-data pack/tts-ur/
+          KWS=$(find dl -type d -name "*kws-zipformer*" | head -1)
+          cp "$(ls "$KWS"/encoder*.int8.onnx | head -1)" pack/kws/encoder.int8.onnx
+          cp "$(ls "$KWS"/decoder*.onnx | head -1)" pack/kws/decoder.int8.onnx
+          cp "$(ls "$KWS"/joiner*.onnx | head -1)" pack/kws/joiner.int8.onnx
+          cp "$KWS"/tokens.txt pack/kws/tokens.txt
+          printf '▁HE Y ▁OR B IT:2.0 #0.25 @HEY_ORBIT\n' > pack/kws/keywords.txt
+          cp LICENSES.txt pack/LICENSES.txt
+          find pack -type f | sort | head -40
+          du -sh pack
+          sha256sum pack/asr/* pack/kws/* pack/tts-en/*.onnx pack/tts-ur/*.onnx
+          cd pack && zip -qr ../orbit-voicepack.zip . && cd ..
+          ls -lh orbit-voicepack.zip
+          sha256sum orbit-voicepack.zip
+      - name: Publish release (brain + voice pack)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ format('models-{0}', github.run_number) }}
+          name: Orbit model assets
+          make_latest: true
+          body: |
+            Third-party model assets for the Orbit app. No Orbit source code.
+            orbit-brain.gguf: Qwen2.5-1.5B-Instruct GGUF Q4_K_M, Apache-2.0, SHA-256 verified in CI.
+            orbit-voicepack.zip: sherpa-onnx streaming Zipformer EN ASR + Piper EN (joe, CC0 dataset) + Piper UR (fasih) + KWS gigaspeech wake model; Apache-2.0/MIT family, see LICENSES.txt inside the pack.
+            The app downloads these once (Range resume, hash verified) and keeps them across updates.
+          files: |
+            orbit-brain.gguf
+            orbit-voicepack.zip

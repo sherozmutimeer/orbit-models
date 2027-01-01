@@ -1,0 +1,17 @@
+Orbit offline voice pack - third-party model licenses
+
+- asr/ streaming Zipformer EN (sherpa-onnx asr-models,
+  sherpa-onnx-streaming-zipformer-en-2023-06-26): Apache-2.0.
+  Upstream: https://github.com/k2-fsa/sherpa-onnx
+- tts-en/ Piper en_US-joe-medium: voice dataset CC0;
+  Piper/sherpa-onnx runtime Apache-2.0 / MIT family.
+- tts-ur/ Piper ur_PK-fasih-medium: see upstream voice card
+  in sherpa-onnx tts-models; runtime Apache-2.0 / MIT family.
+- kws/ Zipformer gigaspeech 3.3M wake model
+  (sherpa-onnx kws-models): Apache-2.0.
+- espeak-ng-data: GPL-3.0 (eSpeak NG data files as shipped
+  by sherpa-onnx tts-models archives).
+
+Brain asset (separate file orbit-brain.gguf):
+Qwen2.5-1.5B-Instruct GGUF Q4_K_M, Apache-2.0.
+Upstream: https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF
